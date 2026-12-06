@@ -1,0 +1,348 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twinverse Mini Browser</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f7f7f7;
+  color: #222;
+}
+
+header {
+  background: #ffbd4a;
+  padding: 18px;
+  font-size: 23px;
+  font-weight: bold;
+}
+
+.address {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  background: white;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.address input {
+  flex: 1;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+button {
+  border: none;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffad36;
+  color: white;
+  font-weight: bold;
+}
+
+#discover {
+  padding: 15px;
+}
+
+.dapp {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: white;
+  padding: 15px;
+  margin-bottom: 10px;
+  border-radius: 13px;
+  cursor: pointer;
+}
+
+.logo {
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  background: #eee;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+}
+
+.dapp h3 { margin: 0 0 8px; }
+.dapp p {
+  margin: 0;
+  color: #888;
+  line-height: 1.4;
+}
+
+#browser {
+  display: none;
+}
+
+.browser-controls {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: white;
+}
+
+iframe {
+  width: 100%;
+  height: calc(100dvh - 145px);
+  border: none;
+  background: white;
+}
+
+#add {
+  position: fixed;
+  right: 20px;
+  bottom: 25px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-size: 28px;
+  z-index: 10;
+}
+
+footer {
+  display: flex;
+  justify-content: space-around;
+  padding: 15px;
+  background: white;
+  color: #777;
+}
+
+footer span { cursor: pointer; }
+</style>
+</head>
+
+<body>
+
+<header>Twinverse Browser</header>
+
+<div class="address">
+  <input id="url" placeholder="Search or enter website URL">
+  <button onclick="go()">GO</button>
+</div>
+
+<div id="discover">
+  <h2>Discover Web3</h2>
+  <div id="dapps"></div>
+</div>
+
+<div id="browser">
+  <div class="browser-controls">
+    <button onclick="back()">←</button>
+    <button onclick="forward()">→</button>
+    <button onclick="refresh()">⟳</button>
+    <button onclick="home()">Home</button>
+    <button onclick="external()">↗</button>
+  </div>
+  <iframe id="viewer"
+    allow="clipboard-read; clipboard-write; fullscreen"
+    allowfullscreen>
+  </iframe>
+</div>
+
+<button id="add" onclick="addDapp()">+</button>
+
+<footer>
+  <span onclick="home()">Discover</span>
+  <span onclick="showBrowser()">Browser</span>
+  <span onclick="home()">Home</span>
+</footer>
+
+<script>
+const apps = [
+  {
+    name: "Planet IX",
+    url: "https://planetix.com/",
+    logo: "🌍",
+    desc: "NFT-based strategy game"
+  },
+  {
+    name: "Upland",
+    url: "https://upland.me/",
+    logo: "🏙️",
+    desc: "Blockchain metaverse"
+  },
+  {
+    name: "Splinterlands",
+    url: "https://splinterlands.com/",
+    logo: "🎮",
+    desc: "Collectible trading card game"
+  },
+  {
+    name: "STEPN",
+    url: "https://stepn.com/",
+    logo: "👟",
+    desc: "Web3 lifestyle application"
+  },
+  {
+    name: "Lens",
+    url: "https://lens.xyz/",
+    logo: "🌱",
+    desc: "Decentralized social network"
+  },
+  {
+    name: "Stake",
+    url: "https://stake.com/",
+    logo: "💎",
+    desc: "Online gaming platform"
+  }
+];
+
+let historyList = [];
+let position = -1;
+
+function renderApps() {
+  const container = document.getElementById("dapps");
+  container.innerHTML = "";
+
+  apps.forEach(app => {
+    const item = document.createElement("div");
+    item.className = "dapp";
+
+    const logo = document.createElement("div");
+    logo.className = "logo";
+    logo.textContent = app.logo;
+
+    const details = document.createElement("div");
+    const name = document.createElement("h3");
+    name.textContent = app.name;
+    const desc = document.createElement("p");
+    desc.textContent = app.desc;
+
+    details.append(name, desc);
+    item.append(logo, details);
+    item.onclick = () => loadURL(app.url);
+
+    container.appendChild(item);
+  });
+}
+
+function normalize(value) {
+  value = value.trim();
+  if (!value) return null;
+
+  if (!/^https?:\/\//i.test(value)) {
+    value = "https://" + value;
+  }
+
+  try {
+    const parsed = new URL(value);
+    if (!["http:", "https:"].includes(parsed.protocol)) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function go() {
+  const address = normalize(
+    document.getElementById("url").value
+  );
+
+  if (!address) {
+    alert("Enter a valid website address");
+    return;
+  }
+
+  loadURL(address);
+}
+
+function loadURL(address, save = true) {
+  const safeURL = normalize(address);
+  if (!safeURL) return;
+
+  document.getElementById("url").value = safeURL;
+  document.getElementById("discover").style.display = "none";
+  document.getElementById("browser").style.display = "block";
+
+  document.getElementById("viewer").src = safeURL;
+
+  if (save) {
+    historyList = historyList.slice(0, position + 1);
+    historyList.push(safeURL);
+    position++;
+  }
+}
+
+function back() {
+  if (position > 0) {
+    position--;
+    loadURL(historyList[position], false);
+  }
+}
+
+function forward() {
+  if (position < historyList.length - 1) {
+    position++;
+    loadURL(historyList[position], false);
+  }
+}
+
+function refresh() {
+  const frame = document.getElementById("viewer");
+  frame.src = frame.src;
+}
+
+function home() {
+  document.getElementById("browser").style.display = "none";
+  document.getElementById("discover").style.display = "block";
+  document.getElementById("url").value = "";
+}
+
+function showBrowser() {
+  document.getElementById("discover").style.display = "none";
+  document.getElementById("browser").style.display = "block";
+}
+
+function external() {
+  if (position >= 0) {
+    window.open(historyList[position], "_blank");
+  }
+}
+
+function addDapp() {
+  const name = prompt("Enter application name:");
+  if (!name) return;
+
+  const address = normalize(
+    prompt("Enter application URL:") || ""
+  );
+
+  if (!address) {
+    alert("Invalid URL");
+    return;
+  }
+
+  apps.push({
+    name: name,
+    url: address,
+    logo: "🌐",
+    desc: "User added application"
+  });
+
+  renderApps();
+}
+
+document.getElementById("url")
+  .addEventListener("keydown", event => {
+    if (event.key === "Enter") go();
+  });
+
+renderApps();
+</script>
+
+</body>
+  </html>
+      
